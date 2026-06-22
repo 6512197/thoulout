@@ -1,8 +1,11 @@
 # 9iyam alayl — README
 
 THIS IS A RAMADAN PROJECT :
- A small webpage that computes a precise "third" point of the night for any location and date (works in browser or Node).  
+
+
+A small webpage that computes a precise "third" point of the night for any location and date (works in browser or Node).  
 information on the calculations made based on latitudes : 
+
 Fajr begins at true dawn (al-fajr al-ṣādiq) — when horizontal light first appears on the eastern horizon.
 Astronomically, this corresponds to the sun being a certain number of degrees below the horizon. That’s what the “angle” (e.g., -18°) refers to.
 Common Angles Used for Fajr
