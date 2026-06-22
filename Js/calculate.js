@@ -210,22 +210,69 @@ function toDeg(r) { return r * 180 / Math.PI; }
  * Returns a Date or null if no solution.
  */
 function sunAngleTime(date, lat, lon, angle, rising) {
-  // Iterative refinement using SunCalc position
-  const MS = 60000;
-  const dateUTC = new Date(date);
-  dateUTC.setUTCHours(rising ? 2 : 14, 0, 0, 0); // start near dawn/dusk
+  const target = -angle;
+  const times = SunCalc.getTimes(date, lat, lon);
+  const getAlt = ms => {
+    const pos = SunCalc.getPosition(new Date(ms), lat, lon);
+    return toDeg(pos.altitude);
+  };
 
-  for (let iter = 0; iter < 50; iter++) {
-    const pos = SunCalc.getPosition(dateUTC, lat, lon);
-    const elev = toDeg(pos.altitude);
-    const target = -angle;
-    const diff = elev - target;
-    if (Math.abs(diff) < 0.01) return new Date(dateUTC);
-    // Move time by estimated delta (sun moves ~15°/hr = 1°/4min)
-    const dt = diff * 4 * MS * (rising ? -1 : 1);
-    dateUTC.setTime(dateUTC.getTime() + dt);
+  const start = new Date(date);
+  start.setUTCHours(rising ? 0 : 12, 0, 0, 0);
+  const end = new Date(date);
+  end.setUTCHours(rising ? 12 : 23, 59, 59, 999);
+
+  if (rising && times.sunrise && !isNaN(times.sunrise)) {
+    end.setTime(times.sunrise.getTime());
   }
-  return null;
+  if (!rising && times.sunset && !isNaN(times.sunset)) {
+    start.setTime(times.sunset.getTime());
+  }
+
+  const f = ms => getAlt(ms) - target;
+  let lowMs = start.getTime();
+  let highMs = end.getTime();
+  let lowF = f(lowMs);
+  let highF = f(highMs);
+
+  if (Math.abs(lowF) < 0.01) return new Date(lowMs);
+  if (Math.abs(highF) < 0.01) return new Date(highMs);
+
+  // If the event is not bracketed, search with small steps to find a sign change.
+  if (lowF * highF > 0) {
+    const step = 15 * 60000;
+    let prevMs = lowMs;
+    let prevF = lowF;
+    for (let ms = lowMs + step; ms <= highMs; ms += step) {
+      const currF = f(ms);
+      if (Math.abs(currF) < 0.01) return new Date(ms);
+      if (prevF * currF < 0) {
+        lowMs = prevMs;
+        highMs = ms;
+        lowF = prevF;
+        highF = currF;
+        break;
+      }
+      prevMs = ms;
+      prevF = currF;
+    }
+    if (lowF * highF > 0) return null;
+  }
+
+  for (let iter = 0; iter < 60; iter++) {
+    const midMs = Math.round((lowMs + highMs) / 2);
+    const midF = f(midMs);
+    if (Math.abs(midF) < 0.01) return new Date(midMs);
+    if (midF * lowF <= 0) {
+      highMs = midMs;
+      highF = midF;
+    } else {
+      lowMs = midMs;
+      lowF = midF;
+    }
+  }
+
+  return new Date(Math.round((lowMs + highMs) / 2));
 }
 
 /**
